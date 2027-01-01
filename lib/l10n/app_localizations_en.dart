@@ -61,6 +61,18 @@ class AppLocalizationsEn extends AppLocalizations {
       'Cross-platform tuner and chord recognition tool with custom tunings and inversion detection.';
 
   @override
+  String get audio_permission_denied =>
+      'Microphone permission is required. Allow access in system settings to tune and detect chords.';
+
+  @override
+  String get dsp_unavailable =>
+      'Audio analysis is unavailable. Reinstall the app or check device support.';
+
+  @override
+  String get audio_unavailable =>
+      'Recording could not start. Check whether another app is using the microphone.';
+
+  @override
   String get chord_waiting => 'Waiting for audio input...';
 
   @override

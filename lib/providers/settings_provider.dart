@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../data/settings_service.dart';
 import '../domain/tuning.dart';
 
@@ -6,7 +7,13 @@ final settingsServiceProvider = Provider<SettingsService>((ref) {
   return SettingsService();
 });
 
-final toleranceProvider = StateNotifierProvider<ToleranceNotifier, double>((ref) {
+final packageInfoProvider = FutureProvider<PackageInfo>((ref) {
+  return PackageInfo.fromPlatform();
+});
+
+final toleranceProvider = StateNotifierProvider<ToleranceNotifier, double>((
+  ref,
+) {
   return ToleranceNotifier(ref.watch(settingsServiceProvider));
 });
 
@@ -37,8 +44,8 @@ class ToleranceNotifier extends StateNotifier<double> {
 
 final selectedTuningIdProvider =
     StateNotifierProvider<SelectedTuningIdNotifier, String>((ref) {
-  return SelectedTuningIdNotifier(ref.watch(settingsServiceProvider));
-});
+      return SelectedTuningIdNotifier(ref.watch(settingsServiceProvider));
+    });
 
 class SelectedTuningIdNotifier extends StateNotifier<String> {
   final SettingsService _service;
@@ -67,13 +74,14 @@ class SelectedTuningIdNotifier extends StateNotifier<String> {
 
 final customTuningsProvider =
     StateNotifierProvider<CustomTuningsNotifier, List<Tuning>>((ref) {
-  return CustomTuningsNotifier(ref.watch(settingsServiceProvider));
-});
+      return CustomTuningsNotifier(ref.watch(settingsServiceProvider), ref);
+    });
 
 class CustomTuningsNotifier extends StateNotifier<List<Tuning>> {
   final SettingsService _service;
+  final Ref _ref;
 
-  CustomTuningsNotifier(this._service) : super([]) {
+  CustomTuningsNotifier(this._service, this._ref) : super([]) {
     _load();
   }
 
@@ -96,6 +104,13 @@ class CustomTuningsNotifier extends StateNotifier<List<Tuning>> {
 
   Future<void> removeTuning(String id) async {
     state = state.where((t) => t.id != id).toList();
+    // 删除当前正在使用的自定义调弦时，恢复预设选择，避免持久化 ID 失效。
+    final selected = _ref.read(selectedTuningIdProvider);
+    if (selected == id) {
+      await _ref
+          .read(selectedTuningIdProvider.notifier)
+          .setTuning('standard_guitar');
+    }
     try {
       await _service.saveCustomTunings(state);
     } catch (_) {
@@ -104,8 +119,7 @@ class CustomTuningsNotifier extends StateNotifier<List<Tuning>> {
   }
 }
 
-final languageProvider =
-    StateNotifierProvider<LanguageNotifier, String>((ref) {
+final languageProvider = StateNotifierProvider<LanguageNotifier, String>((ref) {
   return LanguageNotifier(ref.watch(settingsServiceProvider));
 });
 

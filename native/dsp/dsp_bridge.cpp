@@ -50,6 +50,11 @@ void detect_chord(const float* samples, int sample_count, int sample_rate, Chord
     float chroma[12];
     compute_chroma(mags, bin_count, chroma, sample_rate, fft_size);
     *out = match_chord_from_chroma(chroma);
+    if (out->confidence > 0.0f) {
+        int bass = detect_bass_pitch_class(mags, bin_count, sample_rate, fft_size,
+                                            out->root_index, out->quality_index);
+        if (bass >= 0) out->bass_index = bass;
+    }
 
     free(mags);
     free(real);

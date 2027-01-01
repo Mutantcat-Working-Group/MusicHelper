@@ -27,6 +27,8 @@ class DspWorker {
   final _results = StreamController<DspAnalysis>.broadcast();
   final Completer<void> _ready = Completer<void>();
   bool _disposed = false;
+  bool _dspUnavailable = false;
+  bool _startupFailed = false;
 
   /// 分析结果广播流
   Stream<DspAnalysis> get results => _results.stream;
@@ -34,8 +36,11 @@ class DspWorker {
   /// 是否已在运行
   bool get isRunning => _isolate != null;
 
-  /// 启动后台 isolate。重复调用是安全的;启动失败时静默降级
-  /// (结果流不产生数据,UI 停留在"等待音频输入")。
+  /// 后台 isolate 或原生 DSP 库启动失败。
+  bool get isDspUnavailable => _startupFailed || _dspUnavailable;
+
+  /// 启动后台 isolate。重复调用是安全的;启动失败时设置
+  /// [isDspUnavailable],由 UI 显示明确错误提示。
   Future<void> start() async {
     if (_isolate != null || _disposed) return;
     try {
@@ -48,6 +53,8 @@ class DspWorker {
       receivePort.listen((message) {
         if (message is SendPort) {
           _commands = message;
+        } else if (message is bool) {
+          _dspUnavailable = message;
           if (!_ready.isCompleted) _ready.complete();
         } else if (message is DspAnalysis) {
           if (!_results.isClosed) _results.add(message);
@@ -56,6 +63,7 @@ class DspWorker {
       await _ready.future;
     } catch (_) {
       _isolate = null;
+      _startupFailed = true;
       if (!_ready.isCompleted) _ready.complete();
     }
   }
@@ -84,6 +92,7 @@ void _dspIsolateEntry(SendPort mainPort) {
 
   final bridge = DspBridge();
   bridge.initialize(AudioConfig.sampleRate);
+  mainPort.send(!bridge.isAvailable);
 
   final ring = Float32List(AudioConfig.chordWindowSize);
   int writePos = 0;

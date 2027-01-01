@@ -1,6 +1,8 @@
 Pod::Spec.new do |s|
   s.name             = 'MusicHelperDSP'
-  s.version          = '1.0.0'
+  pubspec = File.read(File.join(__dir__, 'pubspec.yaml'))
+  s.version          = pubspec[/^version:\s*(\d+\.\d+\.\d{8})\s*$/, 1] or
+                       raise 'pubspec.yaml version must use MAJOR.MINOR.YYYYMMDD'
   s.summary          = 'Native DSP core for MusicHelper (MPM pitch detection, chord recognition)'
   s.description      = <<-DESC
 C++ DSP library used by the MusicHelper Flutter app through dart:ffi.

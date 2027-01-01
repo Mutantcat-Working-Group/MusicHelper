@@ -6,6 +6,11 @@ import '../data/dsp_worker.dart';
 import '../domain/note.dart';
 import '../ffi/dsp_bridge.dart' show ChordResultData;
 
+export '../data/audio_pipeline.dart' show AudioIssue;
+
+/// 录音管线当前的问题。界面监听它，而不是读取一次性启动对象上的字段。
+final audioIssueProvider = StateProvider<AudioIssue>((ref) => AudioIssue.none);
+
 // 音频服务 Provider(单例)
 final audioServiceProvider = Provider<AudioService>((ref) {
   final service = AudioService();
@@ -25,7 +30,12 @@ final dspWorkerProvider = Provider<DspWorker>((ref) {
 final audioPipelineProvider = Provider<AudioPipeline>((ref) {
   final audio = ref.watch(audioServiceProvider);
   final worker = ref.watch(dspWorkerProvider);
-  final pipeline = AudioPipeline(audio, worker);
+  final issueNotifier = ref.read(audioIssueProvider.notifier);
+  final pipeline = AudioPipeline(
+    audio,
+    worker,
+    onIssueChanged: (issue) => issueNotifier.state = issue,
+  );
   pipeline.start();
   ref.onDispose(pipeline.dispose);
   return pipeline;
@@ -138,6 +148,14 @@ class ChordNotifier extends StateNotifier<ChordState> {
   static const int _windowSize = 5;
 
   void _onAnalysis(DspAnalysis analysis) {
+    // confidence == 0 表示当前帧没有可靠和弦(静音、单音或噪声)。
+    // 不把空结果送进多数投票,否则短暂的静音会覆盖上一帧的真实和弦;
+    // 连续空帧则清空结果,让 UI 回到等待状态。
+    if (analysis.chord.confidence <= 0) {
+      _window.clear();
+      state = const ChordState(isActive: false);
+      return;
+    }
     _window.add(analysis.chord);
     if (_window.length > _windowSize) {
       _window.removeAt(0);

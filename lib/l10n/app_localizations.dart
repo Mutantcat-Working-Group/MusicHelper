@@ -200,6 +200,24 @@ abstract class AppLocalizations {
   /// **'跨平台调音器与和弦识别工具，支持自定义调弦和转位识别。'**
   String get about_desc;
 
+  /// No description provided for @audio_permission_denied.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要麦克风权限才能调音和识别和弦，请在系统设置中允许访问。'**
+  String get audio_permission_denied;
+
+  /// No description provided for @dsp_unavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'音频分析模块不可用，请重新安装应用或检查设备支持。'**
+  String get dsp_unavailable;
+
+  /// No description provided for @audio_unavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'无法启动录音，请检查麦克风是否被其他应用占用。'**
+  String get audio_unavailable;
+
   /// No description provided for @chord_waiting.
   ///
   /// In zh, this message translates to:

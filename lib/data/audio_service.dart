@@ -14,8 +14,12 @@ class AudioService {
       StreamController<Float32List>.broadcast();
   StreamSubscription<Uint8List>? _subscription;
   bool _isRecording = false;
+  bool _permissionDenied = false;
 
   bool get isRecording => _isRecording;
+
+  /// 最近一次采集请求是否因为麦克风权限被拒绝而失败。
+  bool get permissionDenied => _permissionDenied;
 
   /// 原始 PCM 浮点音频广播流(单声道,Float32,-1.0 ~ 1.0)
   Stream<Float32List> get audioStream => _controller.stream;
@@ -23,8 +27,11 @@ class AudioService {
   /// 请求麦克风权限。平台通道不可用(如单元测试环境)时返回 false 而不抛异常。
   Future<bool> hasPermission() async {
     try {
-      return await _recorder.hasPermission();
+      final granted = await _recorder.hasPermission();
+      _permissionDenied = !granted;
+      return granted;
     } catch (_) {
+      _permissionDenied = false;
       return false;
     }
   }
@@ -33,7 +40,10 @@ class AudioService {
   /// 流保持不活跃,调用方无需处理异常。
   Future<bool> startRecording() async {
     if (_isRecording) return true;
-    if (!await hasPermission()) return false;
+    if (!await hasPermission()) {
+      return false;
+    }
+    _permissionDenied = false;
     try {
       final stream = await _recorder.startStream(
         const RecordConfig(

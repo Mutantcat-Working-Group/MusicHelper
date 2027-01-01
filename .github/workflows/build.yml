@@ -31,6 +31,23 @@ jobs:
       - name: Analyze
         run: flutter analyze
 
+      - name: Configure Android release signing
+        shell: bash
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/release-keystore.jks
+            printf 'storeFile=release-keystore.jks\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$ANDROID_KEYSTORE_PASSWORD" "$ANDROID_KEY_ALIAS" "$ANDROID_KEY_PASSWORD" > android/key.properties
+            echo "Android release signing configured"
+          else
+            echo "Android signing secrets are not configured; using debug signing fallback"
+          fi
+
       - name: Build APK
         run: flutter build apk --release
 
@@ -71,3 +88,72 @@ jobs:
         with:
           name: ios-build
           path: build/ios/iphoneos/
+
+  publish-release:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [build-android, build-ios]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read app version
+        id: version
+        run: |
+          version="$(sed -n 's/^version:[[:space:]]*//p' pubspec.yaml)"
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]{8}$ ]]; then
+            echo "Invalid pubspec.yaml version: $version" >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Download Android APK
+        uses: actions/download-artifact@v4
+        with:
+          name: release-apk
+          path: dist
+
+      - name: Download Android App Bundle
+        uses: actions/download-artifact@v4
+        with:
+          name: release-aab
+          path: dist
+
+      - name: Download iOS build
+        uses: actions/download-artifact@v4
+        with:
+          name: ios-build
+          path: dist/ios
+
+      - name: Prepare release assets
+        run: |
+          mv dist/app-release.apk "dist/MusicHelper-${{ steps.version.outputs.version }}-android.apk"
+          mv dist/app-release.aab "dist/MusicHelper-${{ steps.version.outputs.version }}-android.aab"
+          (cd dist/ios && zip -qr "../MusicHelper-${{ steps.version.outputs.version }}-ios.zip" .)
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; publishing updated assets for this run."
+            gh release upload "$TAG" \
+              "dist/MusicHelper-$VERSION-android.apk" \
+              "dist/MusicHelper-$VERSION-android.aab" \
+              "dist/MusicHelper-$VERSION-ios.zip" \
+              --repo "$GITHUB_REPOSITORY" \
+              --clobber
+          else
+            gh release create "$TAG" \
+              "dist/MusicHelper-$VERSION-android.apk" \
+              "dist/MusicHelper-$VERSION-android.aab" \
+              "dist/MusicHelper-$VERSION-ios.zip" \
+              --repo "$GITHUB_REPOSITORY" \
+              --target "$GITHUB_SHA" \
+              --title "MusicHelper $VERSION" \
+              --generate-notes
+          fi

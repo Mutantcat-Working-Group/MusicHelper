@@ -1,7 +1,7 @@
 name: music_helper
 description: "音乐助手 - 跨平台调音器与和弦识别工具"
 publish_to: 'none'
-version: 1.0.20261015
+version: 1.0.20270101
 license: GPL-3.0
 
 environment:
@@ -23,6 +23,7 @@ dependencies:
   shared_preferences: ^2.3.4
   path_provider: ^2.1.5
   ffi: ^2.1.3
+  package_info_plus: ^10.2.2
 
 dev_dependencies:
   flutter_test:

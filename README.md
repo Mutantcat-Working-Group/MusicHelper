@@ -7,7 +7,7 @@
 
 - 跨平台调音器与和弦识别工具，支持 Android 与 iOS。
 - 调音器基于 MPM（McLeod Pitch Method）做实时音高检测，偏差以音分（cent）显示。
-- 和弦识别基于 chroma 特征与和弦模板匹配，输出根音、类型、置信度与转位。
+- 和弦识别基于 chroma 特征与和弦模板匹配，输出根音、类型、置信度和低音音级；低音只表示音级，不保证八度级转位。
 - 内置 9 种预设调弦，支持自定义调弦的增删。
 - 中英双语界面。
 
@@ -27,7 +27,7 @@
 
 #### 和弦识别
 
-- 显示和弦符号、类型名称、根音与低音（用于判断转位）。
+- 显示和弦符号、类型名称、根音与低音音级；低音用于辅助判断转位，但不保证八度级准确。
 - 同时列出理论构成音，以及实际检测到的各音级强度（强度 > 5% 才显示）。
 - 12 维 chroma 条形图可视化。
 - 5 帧多数投票平滑，抑制结果抖动。
@@ -59,7 +59,7 @@
 flutter pub get
 flutter run       # 连接设备后运行
 flutter analyze   # 静态检查
-flutter test      # 44 个单元测试与 Widget 测试
+flutter test      # 单元测试与 Widget 测试
 ```
 
 重新生成应用图标（源文件为根目录 `icon.png`）：
@@ -76,14 +76,24 @@ flutter build appbundle --release  # Android AAB
 flutter build ios --release        # iOS（需配置签名团队）
 ```
 
-推送到 `main` 分支会触发 GitHub Actions（`.github/workflows/build.yml`），自动执行 analyze 并构建 APK / AAB / iOS 产物后上传。原生 DSP 的算法正确性由独立验证程序覆盖，音高误差小于 0.1 音分。
+正式 Android 发布请在本地创建 `android/key.properties`（已加入 `.gitignore`），提供
+`storeFile`、`storePassword`、`keyAlias`、`keyPassword`；缺少该文件时本地/CI 构建会回退到 debug 签名。
+GitHub Actions 可在仓库 Secrets 中配置 `ANDROID_KEYSTORE_BASE64`、`ANDROID_KEYSTORE_PASSWORD`、
+`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`，工作流会自动写入临时签名文件并构建正式签名 APK/AAB。
+
+应用版本号统一写在 `pubspec.yaml` 中，格式为 `MAJOR.MINOR.YYYYMMDD`（例如 `1.0.20270101`），
+不添加 `+N` 或 `-N` 后缀。同一天需要再次迭代发布时，把末尾日期向后顺延即可。Android 的
+`versionCode` 和 iOS 的 `CFBundleVersion` 会自动使用该日期，不需要手动维护额外构建号；
+设置页的版本显示读取安装包信息，iOS 的 `MusicHelperDSP` Pod 版本也从 `pubspec.yaml` 读取。
+
+推送到 `main` 分支会触发 GitHub Actions（`.github/workflows/build.yml`），自动执行 analyze 并构建 APK / AAB / iOS 产物后上传。原生 DSP 的算法正确性由独立验证程序覆盖，音高误差小于 0.1 音分；静音和单音不会显示为和弦。低频（约 80Hz 以下）和弦识别仍受 8192 样本窗口的频率分辨率限制。
 
 ### 六、开发进度
 
 - [X] MPM 音高检测
 - [X] HPS 多音高检测
 - [X] FFT 与 chroma 特征提取
-- [X] 和弦模板匹配（含转位判断）
+- [X] 和弦模板匹配（含低音音级判断）
 - [X] 调音器界面（表盘 / LED / 音分偏差）
 - [X] 和弦识别界面（构成音 / 检测音 / chroma 图）
 - [X] 9 种预设调弦与自定义调弦

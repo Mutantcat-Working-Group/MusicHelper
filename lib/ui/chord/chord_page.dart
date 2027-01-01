@@ -13,15 +13,60 @@ class ChordPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final chordState = ref.watch(chordProvider);
     final result = chordState.result;
+    final audioIssue = ref.watch(audioIssueProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tab_chord),
-      ),
+      appBar: AppBar(title: Text(l10n.tab_chord)),
       body: SafeArea(
-        child: result == null
-            ? _buildWaiting(context, l10n)
-            : _buildResult(context, l10n, result),
+        child: Column(
+          children: [
+            if (audioIssue == AudioIssue.dspUnavailable)
+              _buildStatusBanner(
+                l10n.dsp_unavailable,
+                Icons.error_outline,
+                const Color(0xFFFF5252),
+              ),
+            if (audioIssue == AudioIssue.permissionDenied)
+              _buildStatusBanner(
+                l10n.audio_permission_denied,
+                Icons.mic_off,
+                const Color(0xFFFFAB00),
+              ),
+            if (audioIssue == AudioIssue.audioUnavailable)
+              _buildStatusBanner(
+                l10n.audio_unavailable,
+                Icons.mic_off,
+                const Color(0xFFFFAB00),
+              ),
+            Expanded(
+              child: result == null || result.confidence <= 0
+                  ? _buildWaiting(context, l10n)
+                  : _buildResult(context, l10n, result),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatusBanner(String message, IconData icon, Color color) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: color, size: 20),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(message, style: TextStyle(color: color, fontSize: 13)),
+          ),
+        ],
       ),
     );
   }
@@ -31,25 +76,22 @@ class ChordPage extends ConsumerWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(
-            Icons.piano,
-            size: 64,
-            color: Color(0xFF8892B0),
-          ),
+          const Icon(Icons.piano, size: 64, color: Color(0xFF8892B0)),
           const SizedBox(height: 16),
           Text(
             l10n.chord_waiting,
-            style: const TextStyle(
-              color: Color(0xFF8892B0),
-              fontSize: 16,
-            ),
+            style: const TextStyle(color: Color(0xFF8892B0), fontSize: 16),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildResult(BuildContext context, AppLocalizations l10n, ChordResultData result) {
+  Widget _buildResult(
+    BuildContext context,
+    AppLocalizations l10n,
+    ChordResultData result,
+  ) {
     final qualities = ChordQuality.values;
     final quality = result.qualityIndex < qualities.length
         ? qualities[result.qualityIndex]
@@ -92,7 +134,11 @@ class ChordPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildChordName(BuildContext context, AppLocalizations l10n, ChordResult chord) {
+  Widget _buildChordName(
+    BuildContext context,
+    AppLocalizations l10n,
+    ChordResult chord,
+  ) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -109,10 +155,7 @@ class ChordPage extends ConsumerWidget {
             const SizedBox(height: 4),
             Text(
               _getChordQualityName(l10n, chord.quality),
-              style: const TextStyle(
-                fontSize: 16,
-                color: Color(0xFF8892B0),
-              ),
+              style: const TextStyle(fontSize: 16, color: Color(0xFF8892B0)),
             ),
             if (chord.isInversion) ...[
               const SizedBox(height: 8),
@@ -127,10 +170,7 @@ class ChordPage extends ConsumerWidget {
               const SizedBox(height: 4),
               Text(
                 '${l10n.inversion_label} ${chord.inversionNumber + 1}',
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF8892B0),
-                ),
+                style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
               ),
             ],
           ],
@@ -183,13 +223,17 @@ class ChordPage extends ConsumerWidget {
     }
   }
 
-  Widget _buildConfidence(BuildContext context, AppLocalizations l10n, ChordResult chord) {
+  Widget _buildConfidence(
+    BuildContext context,
+    AppLocalizations l10n,
+    ChordResult chord,
+  ) {
     final pct = (chord.confidence * 100).clamp(0, 100);
     final color = pct > 70
         ? const Color(0xFF00E676)
         : pct > 40
-            ? const Color(0xFFFFAB00)
-            : const Color(0xFFFF5252);
+        ? const Color(0xFFFFAB00)
+        : const Color(0xFFFF5252);
 
     return Card(
       child: Padding(
@@ -199,10 +243,7 @@ class ChordPage extends ConsumerWidget {
           children: [
             Text(
               l10n.confidence_label,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF8892B0),
-              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
             ),
             const SizedBox(height: 8),
             LinearProgressIndicator(
@@ -227,8 +268,25 @@ class ChordPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildNotes(BuildContext context, AppLocalizations l10n, ChordResult chord) {
-    const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  Widget _buildNotes(
+    BuildContext context,
+    AppLocalizations l10n,
+    ChordResult chord,
+  ) {
+    const noteNames = [
+      'C',
+      'C#',
+      'D',
+      'D#',
+      'E',
+      'F',
+      'F#',
+      'G',
+      'G#',
+      'A',
+      'A#',
+      'B',
+    ];
     final chordTones = chord.chordToneIndices;
 
     return Card(
@@ -239,10 +297,7 @@ class ChordPage extends ConsumerWidget {
           children: [
             Text(
               l10n.notes_label,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF8892B0),
-              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
             ),
             const SizedBox(height: 12),
             Wrap(
@@ -252,20 +307,23 @@ class ChordPage extends ConsumerWidget {
                 final isRoot = idx == chord.rootIndex;
                 final isBass = idx == chord.bassIndex;
                 return Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
                   decoration: BoxDecoration(
                     color: isRoot
                         ? const Color(0xFF00D4FF).withValues(alpha: 0.2)
                         : isBass
-                            ? const Color(0xFF7C4DFF).withValues(alpha: 0.2)
-                            : const Color(0xFF1E2A45),
+                        ? const Color(0xFF7C4DFF).withValues(alpha: 0.2)
+                        : const Color(0xFF1E2A45),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: isRoot
                           ? const Color(0xFF00D4FF)
                           : isBass
-                              ? const Color(0xFF7C4DFF)
-                              : Colors.transparent,
+                          ? const Color(0xFF7C4DFF)
+                          : Colors.transparent,
                     ),
                   ),
                   child: Text(
@@ -284,20 +342,14 @@ class ChordPage extends ConsumerWidget {
             const SizedBox(height: 12),
             Text(
               '${l10n.bass_note}: ${noteNames[chord.bassIndex]}',
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF8892B0),
-              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
             ),
             // 实际检测到的音(来自 DSP 的 chroma 强度),与理论构成音对照
             if (chord.detectedNotes.isNotEmpty) ...[
               const SizedBox(height: 16),
               Text(
                 l10n.detected_notes_label,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF8892B0),
-                ),
+                style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
               ),
               const SizedBox(height: 8),
               Wrap(
@@ -306,7 +358,10 @@ class ChordPage extends ConsumerWidget {
                 children: chord.detectedNotes.entries.map((e) {
                   final isChordTone = chord.chordToneIndices.contains(e.key);
                   return Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
                     decoration: BoxDecoration(
                       color: isChordTone
                           ? const Color(0xFF00E676).withValues(alpha: 0.12)
@@ -332,8 +387,25 @@ class ChordPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildChroma(BuildContext context, AppLocalizations l10n, ChordResult chord) {
-    const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+  Widget _buildChroma(
+    BuildContext context,
+    AppLocalizations l10n,
+    ChordResult chord,
+  ) {
+    const noteNames = [
+      'C',
+      'C#',
+      'D',
+      'D#',
+      'E',
+      'F',
+      'F#',
+      'G',
+      'G#',
+      'A',
+      'A#',
+      'B',
+    ];
     final maxVal = chord.chroma.reduce((a, b) => a > b ? a : b);
 
     return Card(
@@ -344,10 +416,7 @@ class ChordPage extends ConsumerWidget {
           children: [
             Text(
               l10n.chroma_label,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF8892B0),
-              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
             ),
             const SizedBox(height: 12),
             SizedBox(

@@ -60,6 +60,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get about_desc => '跨平台调音器与和弦识别工具，支持自定义调弦和转位识别。';
 
   @override
+  String get audio_permission_denied => '需要麦克风权限才能调音和识别和弦，请在系统设置中允许访问。';
+
+  @override
+  String get dsp_unavailable => '音频分析模块不可用，请重新安装应用或检查设备支持。';
+
+  @override
+  String get audio_unavailable => '无法启动录音，请检查麦克风是否被其他应用占用。';
+
+  @override
   String get chord_waiting => '等待音频输入...';
 
   @override

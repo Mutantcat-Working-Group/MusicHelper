@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:music_helper/l10n/app_localizations.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../providers/settings_provider.dart';
 import '../../domain/tuning.dart';
 import '../../domain/note.dart';
@@ -13,11 +14,10 @@ class SettingsPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final tolerance = ref.watch(toleranceProvider);
     final language = ref.watch(languageProvider);
+    final packageInfo = ref.watch(packageInfoProvider);
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.tab_settings),
-      ),
+      appBar: AppBar(title: Text(l10n.tab_settings)),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
@@ -31,7 +31,7 @@ class SettingsPage extends ConsumerWidget {
           _buildCustomTuningCard(context, l10n, ref),
           const SizedBox(height: 16),
           // 关于
-          _buildAboutCard(context, l10n),
+          _buildAboutCard(context, l10n, packageInfo),
         ],
       ),
     );
@@ -60,10 +60,7 @@ class SettingsPage extends ConsumerWidget {
             const SizedBox(height: 8),
             Text(
               l10n.tolerance_desc,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF8892B0),
-              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
             ),
             const SizedBox(height: 16),
             Row(
@@ -81,7 +78,10 @@ class SettingsPage extends ConsumerWidget {
                   ),
                 ),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 6,
+                  ),
                   decoration: BoxDecoration(
                     color: const Color(0xFF1E2A45),
                     borderRadius: BorderRadius.circular(8),
@@ -188,33 +188,32 @@ class SettingsPage extends ConsumerWidget {
             if (customTunings.isEmpty)
               Text(
                 l10n.no_custom_tunings,
-                style: const TextStyle(
-                  fontSize: 14,
-                  color: Color(0xFF8892B0),
-                ),
+                style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
               )
             else
-              ...customTunings.map((tuning) => ListTile(
-                    title: Text(
-                      _getCustomTuningName(tuning),
-                      style: const TextStyle(color: Color(0xFFE8EAFF)),
+              ...customTunings.map(
+                (tuning) => ListTile(
+                  title: Text(
+                    _getCustomTuningName(tuning),
+                    style: const TextStyle(color: Color(0xFFE8EAFF)),
+                  ),
+                  subtitle: Text(
+                    tuning.strings.map((n) => n.displayName).join(' · '),
+                    style: const TextStyle(
+                      color: Color(0xFF8892B0),
+                      fontSize: 12,
                     ),
-                    subtitle: Text(
-                      tuning.strings.map((n) => n.displayName).join(' · '),
-                      style: const TextStyle(
-                        color: Color(0xFF8892B0),
-                        fontSize: 12,
-                      ),
-                    ),
-                    trailing: IconButton(
-                      icon: const Icon(Icons.delete, color: Color(0xFFFF5252)),
-                      onPressed: () {
-                        ref
-                            .read(customTuningsProvider.notifier)
-                            .removeTuning(tuning.id);
-                      },
-                    ),
-                  )),
+                  ),
+                  trailing: IconButton(
+                    icon: const Icon(Icons.delete, color: Color(0xFFFF5252)),
+                    onPressed: () {
+                      ref
+                          .read(customTuningsProvider.notifier)
+                          .removeTuning(tuning.id);
+                    },
+                  ),
+                ),
+              ),
           ],
         ),
       ),
@@ -369,7 +368,11 @@ class SettingsPage extends ConsumerWidget {
     );
   }
 
-  Widget _buildAboutCard(BuildContext context, AppLocalizations l10n) {
+  Widget _buildAboutCard(
+    BuildContext context,
+    AppLocalizations l10n,
+    AsyncValue<PackageInfo> packageInfo,
+  ) {
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -385,20 +388,16 @@ class SettingsPage extends ConsumerWidget {
               ),
             ),
             const SizedBox(height: 12),
-            const Text(
-              'MusicHelper v1.0.0',
-              style: TextStyle(
-                fontSize: 14,
-                color: Color(0xFF8892B0),
+            if (packageInfo.value != null) ...[
+              Text(
+                'MusicHelper v${packageInfo.value!.version}',
+                style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
               ),
-            ),
-            const SizedBox(height: 4),
+              const SizedBox(height: 4),
+            ],
             Text(
               l10n.about_desc,
-              style: const TextStyle(
-                fontSize: 14,
-                color: Color(0xFF8892B0),
-              ),
+              style: const TextStyle(fontSize: 14, color: Color(0xFF8892B0)),
             ),
           ],
         ),

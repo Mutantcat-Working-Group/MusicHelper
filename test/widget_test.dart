@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:music_helper/app.dart';
+import 'package:music_helper/providers/settings_provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 
 void main() {
   testWidgets('应用启动后显示调音器页', (tester) async {
@@ -42,6 +44,34 @@ void main() {
     expect(find.text('设置'), findsNWidgets(2));
     expect(find.byType(Slider), findsOneWidget);
     expect(find.text('±5 ¢'), findsWidgets);
+
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('关于页显示安装包提供的最新版本号', (tester) async {
+    final packageInfo = PackageInfo(
+      appName: 'Music Helper',
+      packageName: 'com.mutantcat.music_helper',
+      version: '1.0.20270101',
+      buildNumber: '20270101',
+      buildSignature: '',
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          packageInfoProvider.overrideWith((ref) async => packageInfo),
+        ],
+        child: const MusicHelperApp(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('设置'));
+    await tester.pumpAndSettle();
+    await tester.scrollUntilVisible(find.text('关于'), 200);
+    await tester.pumpAndSettle();
+
+    expect(find.text('MusicHelper v1.0.20270101'), findsOneWidget);
+    expect(find.text('MusicHelper v1.0.0'), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
   });

@@ -11,6 +11,7 @@
 // 分析帧长度统一在 dsp_bridge.h 的 DSP_FFT_SIZE(8192)
 #define CHORD_MIN_FREQ 50.0f
 #define CHORD_MAX_FREQ 5000.0f
+#define CHORD_BASS_MAX_FREQ 350.0f
 #define HPS_HARMONICS 5
 
 // 19 种和弦类型(与 Dart 侧 ChordQuality 对应)
@@ -43,6 +44,14 @@ static const int CHORD_INTERVAL_COUNT[19] = {
     3, 3, 4, 4, 5, 5, 5, 4, 4, 5
 };
 
+// 和弦识别最低要求:
+// - 至少 3 个构成音达到显著能量,避免把单音/双音识别成和弦;
+// - 最佳模板必须与非构成音有足够对比,避免噪声被强行归类。
+// 阈值针对归一化后的 chroma,并对低音区较宽的谐波旁瓣留出余量。
+static const float CHORD_TONE_THRESHOLD = 0.10f;
+static const int CHORD_MIN_ACTIVE_TONES = 3;
+static const float CHORD_MIN_CONFIDENCE = 0.55f;
+
 // 判断 pitch_class 是否属于 (root, quality) 的构成音
 static int is_chord_tone(int root, int quality, int pitch_class) {
     int count = CHORD_INTERVAL_COUNT[quality];
@@ -50,6 +59,45 @@ static int is_chord_tone(int root, int quality, int pitch_class) {
         if ((root + CHORD_INTERVALS[quality][j]) % 12 == pitch_class) return 1;
     }
     return 0;
+}
+
+// 低频段找第一个显著峰,用它估计实际低音音级。
+// 只使用音级信息,不声称能从 chroma 恢复八度。
+int detect_bass_pitch_class(const float* magnitudes, int bin_count, int sample_rate, int fft_size,
+                            int root, int quality) {
+    if (magnitudes == NULL || bin_count <= 0 || sample_rate <= 0 || fft_size <= 0) {
+        return -1;
+    }
+
+    float freq_resolution = (float)sample_rate / (float)fft_size;
+    int min_bin = (int)ceilf(CHORD_MIN_FREQ / freq_resolution);
+    int max_bin = (int)floorf(CHORD_BASS_MAX_FREQ / freq_resolution);
+    if (min_bin < 1) min_bin = 1;
+    if (max_bin >= bin_count) max_bin = bin_count - 1;
+    if (max_bin < min_bin) return -1;
+
+    float max_bass = 0.0f;
+    for (int bin = min_bin; bin <= max_bin; bin++) {
+        if (magnitudes[bin] > max_bass) max_bass = magnitudes[bin];
+    }
+    if (max_bass <= 1e-6f) return -1;
+
+    // 取第一个足够强的局部峰。真正的最低音通常是最低基频,而不是
+    // 某个音高在 chroma 中累积出来的最大音级。注意:和弦音级的
+    // 低八度泛音也可能落在和弦音之外,所以最终还要用模板校验。
+    for (int bin = min_bin + 1; bin < max_bin; bin++) {
+        float magnitude = magnitudes[bin];
+        if (magnitude < max_bass * 0.25f) continue;
+        if (magnitude < magnitudes[bin - 1] || magnitude < magnitudes[bin + 1]) {
+            continue;
+        }
+
+        float freq = bin * freq_resolution;
+        float midi = 69.0f + 12.0f * log2f(freq / 440.0f);
+        int pitch_class = ((int)roundf(midi) % 12 + 12) % 12;
+        if (is_chord_tone(root, quality, pitch_class)) return pitch_class;
+    }
+    return -1;
 }
 
 // 计算 12 维 chroma 特征(从 FFT 频谱)
@@ -91,11 +139,19 @@ ChordResult match_chord_from_chroma(const float* chroma) {
     float best_score = -1.0f;
     int best_root = 0;
     int best_quality = 0;
+    float best_active_tone_score = -1.0f;
 
     // 遍历所有根音和类型
     for (int root = 0; root < 12; root++) {
         for (int quality = 0; quality < 19; quality++) {
             int interval_count = CHORD_INTERVAL_COUNT[quality];
+            int active_tones = 0;
+            for (int i = 0; i < interval_count; i++) {
+                if (chroma[(root + CHORD_INTERVALS[quality][i]) % 12] >=
+                    CHORD_TONE_THRESHOLD) {
+                    active_tones++;
+                }
+            }
 
             // 构成音能量
             float positive = 0.0f;
@@ -103,10 +159,12 @@ ChordResult match_chord_from_chroma(const float* chroma) {
                 positive += chroma[(root + CHORD_INTERVALS[quality][i]) % 12];
             }
 
-            // 非构成音能量(惩罚项)
+            // 非构成音能量(惩罚项)。只惩罚明显偏离和弦模板的音级;
+            // 否则低音区一个强泛音就会压过完整三和弦,导致结果被清零。
             float negative = 0.0f;
             for (int i = 0; i < 12; i++) {
-                if (!is_chord_tone(root, quality, i)) {
+                if (!is_chord_tone(root, quality, i) &&
+                    chroma[i] >= CHORD_TONE_THRESHOLD) {
                     negative += chroma[i];
                 }
             }
@@ -116,7 +174,12 @@ ChordResult match_chord_from_chroma(const float* chroma) {
             if (score < 0.0f) score = 0.0f;
             if (score > 1.0f) score = 1.0f;
 
-            if (score > best_score) {
+            // 先看模板是否真的被多个构成音支持;单音和稀疏泛音列
+            // 往往能靠一个强峰拿到不错的分数,不应被当成完整和弦。
+            float active_ratio = (float)active_tones / (float)interval_count;
+            float ranking = score + 0.15f * active_ratio;
+            if (ranking > best_active_tone_score) {
+                best_active_tone_score = ranking;
                 best_score = score;
                 best_root = root;
                 best_quality = quality;
@@ -124,11 +187,11 @@ ChordResult match_chord_from_chroma(const float* chroma) {
         }
     }
 
-    // 低音检测:在和弦音中取 chroma 最强的一个。
-    // 注意:chroma 丢失了八度信息,这里只能给出"最可能的低音音级",
-    // 无法可靠区分原位与转位。
+    // 低音音级:在当前和弦的构成音中取 chroma 最强的一个。
+    // 12 维 chroma 丢失了八度信息,因此这里只能给出低音音级,
+    // 不能宣称是可靠的八度级转位判断。
     int bass = best_root;
-    float bass_val = chroma[best_root];
+    float bass_val = -1.0f;
     for (int i = 0; i < 12; i++) {
         if (!is_chord_tone(best_root, best_quality, i)) continue;
         if (chroma[i] > bass_val) {
@@ -137,12 +200,28 @@ ChordResult match_chord_from_chroma(const float* chroma) {
         }
     }
 
-    result.root_index = best_root;
-    result.quality_index = best_quality;
-    result.bass_index = bass;
-    result.confidence = best_score;
+    // 统计最佳模板的构成音中达到阈值的数量。静音、单音和双音都不应显示成一个和弦。
+    int active_tones = 0;
+    for (int i = 0; i < CHORD_INTERVAL_COUNT[best_quality]; i++) {
+        if (chroma[(best_root + CHORD_INTERVALS[best_quality][i]) % 12] >=
+            CHORD_TONE_THRESHOLD) {
+            active_tones++;
+        }
+    }
+    if (active_tones < CHORD_MIN_ACTIVE_TONES ||
+        best_score < CHORD_MIN_CONFIDENCE) {
+        result.root_index = 0;
+        result.quality_index = 0;
+        result.bass_index = 0;
+        result.confidence = 0.0f;
+    } else {
+        result.root_index = best_root;
+        result.quality_index = best_quality;
+        result.bass_index = bass;
+        result.confidence = best_score;
+    }
 
-    // 复制 chroma 和检测到的音
+    // chroma 仍保留原始特征,便于调试和 UI 显示;是否展示和弦由 confidence 决定。
     memcpy(result.chroma, chroma, 12 * sizeof(float));
     for (int i = 0; i < 12; i++) {
         result.detected_notes[i] = chroma[i];
